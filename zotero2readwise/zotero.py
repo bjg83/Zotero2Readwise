@@ -370,7 +370,13 @@ class ZoteroAnnotationsNotes:
             text=text,
             annotated_at=data["dateModified"],
             annotation_url=annot["links"]["alternate"]["href"],
-            attachment_url=metadata["attachment_url"],
+            # An annotation's own parent is the file it was made on (PDF, ePub or snapshot).
+            # The top item's "best attachment" can be another file, or empty for ePubs.
+            attachment_url=(
+                f"{metadata['attachment_url'].rsplit('/', 1)[0] or 'https://api.zotero.org/items'}/{data['parentItem']}"
+                if item_type == "annotation" and data.get("parentItem")
+                else metadata["attachment_url"]
+            ),
             comment=comment,
             title=metadata["title"],
             tags=tags,
