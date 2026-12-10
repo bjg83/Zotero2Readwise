@@ -15,6 +15,7 @@ Example:
 
 from collections.abc import Sequence
 
+from zotero2readwise.chains import join_chains
 from zotero2readwise.readwise import Readwise
 from zotero2readwise.zotero import (
     ZoteroAnnotationsNotes,
@@ -137,6 +138,7 @@ class Zotero2Readwise:
         if zot_annots_notes is None:
             zot_annots_notes = self.get_all_zotero_items()
 
+        zot_annots_notes = join_chains(self.zotero_client, zot_annots_notes)
         formatted_items = self.zotero.format_items(zot_annots_notes)
 
         if self.write_failures and self.zotero.failed_items:
