@@ -7,9 +7,10 @@ repeated text. Instead, the whole chain is joined here and sent once, as a singl
 highlight under the .c1 annotation's key.
 
 Rules (pieces taken in annotationSortIndex order within one attachment):
-- a .c1 starts a chain; each later piece marked .cN (N >= 2) joins the most recent .c1,
-  as long as N is larger than the previous piece's number; unmarked annotations in
-  between stay separate highlights;
+- a .c1 starts a chain; each later piece marked .cN (N >= 2) joins it until the next .c1,
+  a repeated number, or a gap of more than MAX_GAP_PAGES pages; the chain's pieces are then
+  ordered by N (so table columns continued on the next page fall into place); unmarked
+  annotations in between stay separate highlights;
 - a .cN with no open chain (no .c1 before it) is sent on its own, marker removed;
 - text is joined with " ... " (Readwise's own separator); comments are joined line by
   line with the .cN markers removed and repeated lines dropped; tags are merged;
@@ -36,27 +37,49 @@ def strip_marks(comment: str | None) -> list[str]:
     return out
 
 
+MAX_GAP_PAGES = 2  # a chain piece more than this many pages after the previous one starts no chain
+
+
+def _page(annot: dict) -> int:
+    try:
+        return int((annot["data"].get("annotationSortIndex") or "0").split("|")[0])
+    except ValueError:
+        return 0
+
+
 def build_chains(annots: list[dict]) -> list[list[dict]]:
-    """Group one attachment's annotations (any order) into chains of 2+ pieces."""
+    """Group one attachment's annotations (any order) into chains of 2+ pieces.
+
+    Pieces are read in page order: a .c1 opens a chain, and each later marked piece joins it
+    until the next .c1, a number the chain already has, or a gap of more than MAX_GAP_PAGES
+    pages. Within a chain the pieces are then put in order of their .cN number, so a table
+    column that continues on the next page (.c6 on p. 33 after .c7 on p. 32) lands in place.
+    """
     annots = sorted(annots, key=lambda a: a["data"].get("annotationSortIndex") or "")
-    chains, current, last = [], None, 0
+    chains: list[list[dict]] = []
+    current: list[dict] | None = None
+    used: set[int] = set()
+    last_page = 0
+
+    def close() -> None:
+        if current and len(current) > 1:
+            chains.append(sorted(current, key=chain_number))
+
     for a in annots:
         n = chain_number(a)
         if n is None:
             continue
         if n == 1:
-            if current and len(current) > 1:
-                chains.append(current)
-            current, last = [a], 1
-        elif current and n > last:
+            close()
+            current, used, last_page = [a], {1}, _page(a)
+        elif current and n not in used and _page(a) - last_page <= MAX_GAP_PAGES:
             current.append(a)
-            last = n
+            used.add(n)
+            last_page = _page(a)
         else:
-            if current and len(current) > 1:
-                chains.append(current)
-            current, last = None, 0
-    if current and len(current) > 1:
-        chains.append(current)
+            close()
+            current, used = None, set()
+    close()
     return chains
 
 
