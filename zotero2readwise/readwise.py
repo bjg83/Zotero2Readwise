@@ -277,10 +277,12 @@ class Readwise:
         else:
             location = 0
         highlight_url = None
-        if annot.attachment_url is not None:
-            attachment_id = annot.attachment_url.split("/")[-1]
+        attachment_id = (annot.attachment_url or "").rstrip("/").split("/")[-1]
+        if attachment_id:
             annot_id = annot.annotation_url.split("/")[-1]
-            highlight_url = f"zotero://open-pdf/library/items/{attachment_id}?page={location}%&annotation={annot_id}"
+            # page only for real page numbers; the annotation key alone opens ePubs and snapshots
+            page = f"page={location}&" if location else ""
+            highlight_url = f"zotero://open-pdf/library/items/{attachment_id}?{page}annotation={annot_id}"
         return ReadwiseHighlight(
             text=annot.text,
             title=annot.title,
